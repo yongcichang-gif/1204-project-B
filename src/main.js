@@ -33,6 +33,7 @@ const state = {
   filters: { keyword: "", scopes: [], categories: [], maxWalkMinutes: null, priceBand: null, excludeRecent: false },
   detailId: null, busy: false, loginError: "", loadError: "", exhausted: false, recentExclusionBlocked: false,
   theme: themePreference.get(),
+  assistant: { open: false, busy: false, error: "", messages: [], service: null },
 };
 
 const icon = (name) => {
@@ -51,6 +52,7 @@ const icon = (name) => {
     upload: '<path d="M12 16V4m-5 5 5-5 5 5"/><path d="M4 16v4h16v-4"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
     moon: '<path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/>',
+    sparkle: '<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/><path d="m19 14 .9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9L19 14Z"/>',
   };
   return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name] || ""}</svg>`;
 };
@@ -185,13 +187,82 @@ function recordModal({ record = null, restaurantId = "" } = {}) {
   const options = state.restaurants.filter((item) => item.locationStatus === "verified").map((item) => `<option value="${escapeHtml(item.id)}" ${restaurant?.id === item.id ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("");
   return `<div class="modal-backdrop" data-action="close-record-modal"><section class="record-modal" role="dialog" aria-modal="true" aria-labelledby="record-modal-title" data-modal-content><button class="modal-close" data-action="close-record-modal" aria-label="關閉">${icon("close")}</button><span class="record-modal-icon">${icon("plate")}</span><p class="eyebrow">MEAL JOURNAL</p><h2 id="record-modal-title">${title}</h2><p class="record-modal-copy">只會儲存在你的個人用餐紀錄中。</p><form id="record-form" data-record-id="${escapeHtml(record?.id || "")}"><label class="field-label" for="record-restaurant">吃了哪一間</label><select class="text-input" id="record-restaurant" name="restaurantId" required><option value="">選擇店家</option>${options}</select><label class="field-label" for="record-time">用餐日期與時間</label><input class="text-input" id="record-time" name="eatenAt" type="datetime-local" value="${time}" required><p class="form-footnote">時間以台灣時間（Asia/Taipei）記錄。</p><div class="modal-actions"><button type="button" class="button button-outline" data-action="close-record-modal">取消</button><button type="submit" class="button button-dark">${record ? "儲存修改" : "確認已吃"}</button></div></form></section></div>`;
 }
+function assistantContext() {
+  const restaurants = state.restaurants.slice(0, 80).map((restaurant) => {
+    const open = isRestaurantOpen(restaurant);
+    return {
+      name: restaurant.name,
+      address: restaurant.address,
+      area: SCOPE_LABELS[restaurant.scope] || "中大周邊",
+      categories: (restaurant.categories || []).map((category) => CATEGORY_LABELS[category] || category),
+      price: money(restaurant),
+      walkMinutes: restaurant.walkMinutes ?? null,
+      openNow: open === null ? "未知" : open ? "營業中" : "休息中",
+      openingHours: restaurant.openingHours ? `${restaurant.openingHours.open}–${restaurant.openingHours.close}` : "未提供",
+      details: restaurant.shortDescription || "",
+    };
+  });
+  const recentRecords = state.records
+    .filter((record) => Date.now() - new Date(record.eatenAt).getTime() <= RECENT_WINDOW_MS)
+    .slice(0, 12)
+    .map((record) => ({ restaurant: record.restaurantNameSnapshot, eatenAt: formatTaipeiDate(new Date(record.eatenAt)) }));
+  return { campus: "國立中央大學，桃園市中壢區", restaurants, recentMealRecords: recentRecords };
+}
+function assistantView() {
+  const assistantConfigured = Boolean(firebaseConfig.appCheckSiteKey?.trim());
+  const transcript = state.assistant.messages.length
+    ? state.assistant.messages.map((message) => `<div class="ai-message ai-message-${message.role}"><span class="ai-message-label">${message.role === "user" ? "你" : "午餐助手"}</span><p>${escapeHtml(message.text)}</p></div>`).join("")
+    : `<div class="ai-welcome"><span class="ai-welcome-icon">${icon("sparkle")}</span><b>嗨，我可以幫你挑午餐。</b><p>我會參考店家資料和最近 3 天的用餐紀錄。</p></div>`;
+  const setupNote = !assistantConfigured
+    ? `<p class="ai-setup-note">AI 尚未完成設定。請先在 Firebase Console 的 App Check 使用 Fraud Defense (reCAPTCHA Enterprise) 註冊此 Web App，再將網站金鑰填入 <code>src/firebase-config.js</code> 的 <code>appCheckSiteKey</code>。密鑰只填在 Firebase Console。此免費額度每月最多 10,000 次評估，沒有連結帳單時超額請求會停止。</p>`
+    : `<p class="ai-privacy-note">送出後，店家資料與最近 3 天的用餐紀錄會提供給 AI 生成建議。</p>`;
+  const suggestions = !assistantConfigured || state.assistant.messages.length ? "" : `<div class="ai-suggestions"><button type="button" data-action="assistant-prompt" data-prompt="推薦一間現在營業、步行 10 分鐘內的店。">找間近一點的</button><button type="button" data-action="assistant-prompt" data-prompt="依照目前資料，推薦一間價格較親民的店。">想吃平價一點</button></div>`;
+  const errorNote = assistantConfigured ? state.assistant.error : "";
+  return `<section class="ai-panel" role="dialog" aria-modal="false" aria-labelledby="ai-title"><header class="ai-panel-header"><span class="ai-avatar">${icon("sparkle")}</span><div><h2 id="ai-title">午餐 AI 助手</h2><p>依照中大周邊店家資料回答</p></div><button class="ai-close" type="button" data-action="assistant-close" aria-label="關閉助手">${icon("close")}</button></header><div class="ai-transcript" id="ai-transcript" aria-live="polite">${transcript}${state.assistant.busy ? `<div class="ai-typing" role="status"><i></i><i></i><i></i><span>正在整理建議</span></div>` : ""}</div>${errorNote ? `<p class="ai-error" role="alert">${escapeHtml(errorNote)}</p>` : ""}${setupNote}${suggestions}<form class="ai-composer" id="ai-form"><label class="sr-only" for="ai-input">傳訊息給午餐助手</label><input id="ai-input" name="message" maxlength="1000" placeholder="${assistantConfigured ? "問問今天適合吃什麼…" : "完成 App Check 設定後即可提問"}" autocomplete="off" ${state.assistant.busy || !assistantConfigured ? "disabled" : ""}><button type="submit" aria-label="送出訊息" ${state.assistant.busy || !assistantConfigured ? "disabled" : ""}>${icon("arrow")}</button></form></section>`;
+}
+function assistantWidget() {
+  return `<div class="ai-widget">${state.assistant.open ? assistantView() : ""}<button class="ai-launcher ${state.assistant.open ? "is-open" : ""}" type="button" data-action="assistant-open" aria-expanded="${state.assistant.open}" aria-label="${state.assistant.open ? "關閉午餐 AI 助手" : "開啟午餐 AI 助手"}">${state.assistant.open ? icon("close") : `${icon("sparkle")}<span>問 AI</span>`}</button></div>`;
+}
+async function sendAssistantMessage(rawMessage) {
+  const message = String(rawMessage || "").trim();
+  if (!message || state.assistant.busy) return;
+  if (!firebaseConfig.appCheckSiteKey?.trim()) return;
+  state.assistant.messages.push({ role: "user", text: message });
+  state.assistant.error = "";
+  state.assistant.busy = true;
+  state.assistant.open = true;
+  render();
+  document.querySelector("#ai-transcript")?.scrollTo({ top: 999999, behavior: "smooth" });
+  try {
+    if (!state.assistant.service) {
+      const { createFirebaseAiAssistant } = await import("./services/firebase-ai-assistant.js");
+      state.assistant.service = await createFirebaseAiAssistant(firebaseConfig);
+    }
+    const response = await state.assistant.service.sendMessage(message, assistantContext());
+    state.assistant.messages.push({ role: "assistant", text: response || "我目前沒有整理出合適的回覆，請換個方式問我。" });
+  } catch (error) {
+    const messageText = error?.message || "AI 服務暫時無法回應，請稍後再試。";
+    state.assistant.error = messageText.includes("尚未設定 Firebase App Check")
+      ? messageText
+      : /429|quota|resource-exhausted/i.test(messageText)
+        ? "AI 服務目前達到使用上限，請稍後再試。"
+        : /app.?check|attestation|permission.denied|403/i.test(messageText)
+          ? "AI 服務未通過 App Check 驗證。請確認網站金鑰已註冊、網域已加入，並在 Firebase Console 啟用 Firebase AI Logic。"
+          : "AI 暫時沒有回應。請確認 Firebase AI Logic 已啟用、網路連線正常後再試。";
+  } finally {
+    state.assistant.busy = false;
+    render();
+    document.querySelector("#ai-transcript")?.scrollTo({ top: 999999, behavior: "smooth" });
+    document.querySelector("#ai-input")?.focus();
+  }
+}
 function render() {
   document.documentElement.dataset.theme = state.theme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", state.theme === "dark" ? "#191b19" : "#f8f4ed");
   if (!state.user) { app.innerHTML = loginView(); return; }
   const views = { home: homeView, explore: exploreView, history: historyView, add: addView };
   const page = (views[state.page] || homeView)();
-  app.innerHTML = `<div class="app-shell"><header class="site-header"><a class="brand" href="#home" data-action="navigate" data-page="home"><span class="brand-mark">食</span><span>吃什麼</span><small>NCU FOOD FINDER</small></a><nav class="desktop-nav" aria-label="主要導覽">${navItem("home", "今天吃什麼", "home")}${navItem("explore", "找店家", "search")}${navItem("history", "用餐紀錄", "history")}${navItem("add", "分享店家", "plus")}</nav><div class="user-menu"><span class="user-avatar">${escapeHtml(initials(state.user.displayName))}</span><span class="user-name">${escapeHtml(state.user.displayName)}</span>${themeToggle()}<button class="logout-button" data-action="logout" title="登出" aria-label="登出">${icon("logout")}</button></div></header>${page}<nav class="mobile-nav" aria-label="主要導覽">${navItem("home", "推薦", "home")}${navItem("explore", "找店", "search")}${navItem("history", "紀錄", "history")}${navItem("add", "分享", "plus")}</nav>${detailView()}${state.modal === "record" ? recordModal(state.modalOptions || {}) : ""}<footer class="site-footer"><span>吃什麼 <i>·</i> 中央大學校園周邊</span><span>推薦距離皆為估算值</span></footer></div>`;
+  app.innerHTML = `<div class="app-shell"><header class="site-header"><a class="brand" href="#home" data-action="navigate" data-page="home"><span class="brand-mark">食</span><span>吃什麼</span><small>NCU FOOD FINDER</small></a><nav class="desktop-nav" aria-label="主要導覽">${navItem("home", "今天吃什麼", "home")}${navItem("explore", "找店家", "search")}${navItem("history", "用餐紀錄", "history")}${navItem("add", "分享店家", "plus")}</nav><div class="user-menu"><span class="user-avatar">${escapeHtml(initials(state.user.displayName))}</span><span class="user-name">${escapeHtml(state.user.displayName)}</span>${themeToggle()}<button class="logout-button" data-action="logout" title="登出" aria-label="登出">${icon("logout")}</button></div></header>${page}<nav class="mobile-nav" aria-label="主要導覽">${navItem("home", "推薦", "home")}${navItem("explore", "找店", "search")}${navItem("history", "紀錄", "history")}${navItem("add", "分享", "plus")}</nav>${detailView()}${state.modal === "record" ? recordModal(state.modalOptions || {}) : ""}<footer class="site-footer"><span>吃什麼 <i>·</i> 中央大學校園周邊</span><span>推薦距離皆為估算值</span></footer></div>${assistantWidget()}`;
   if (state.page === "explore") { renderExploreResults(); }
   hydratePhotoTiles();
 }
@@ -244,7 +315,7 @@ async function uploadPhoto(restaurantId, file) {
 app.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
-  const { action, id, page } = button.dataset;
+  const { action, id, page, prompt } = button.dataset;
   const modalBackdrop = event.target.closest(".modal-backdrop");
   if (button.matches("[data-modal-content]") || (event.target.closest("[data-modal-content]") && button === modalBackdrop)) return;
   try {
@@ -252,6 +323,15 @@ app.addEventListener("click", async (event) => {
       state.theme = state.theme === "dark" ? "light" : "dark";
       themePreference.set(state.theme);
       render();
+    } else if (action === "assistant-open") {
+      state.assistant.open = !state.assistant.open;
+      render();
+      if (state.assistant.open) document.querySelector("#ai-input")?.focus();
+    } else if (action === "assistant-close") {
+      state.assistant.open = false;
+      render();
+    } else if (action === "assistant-prompt") {
+      await sendAssistantMessage(prompt);
     } else if (action === "login") {
       state.busy = true; state.loginError = ""; render();
       try { await auth.signIn(); }
@@ -261,7 +341,7 @@ app.addEventListener("click", async (event) => {
       catch (error) { state.loadError = error.message || "資料載入失敗，請重新載入。"; }
       render();
     } else if (action === "logout") {
-      await auth.signOut(); state.user = null; state.detailId = null; state.modal = null; state.records = []; state.restaurants = []; state.batch = []; state.seenIds.clear(); state.loadError = ""; render();
+      await auth.signOut(); state.user = null; state.detailId = null; state.modal = null; state.records = []; state.restaurants = []; state.batch = []; state.seenIds.clear(); state.loadError = ""; state.assistant = { open: false, busy: false, error: "", messages: [], service: null }; render();
     } else if (action === "navigate") {
       state.page = page; state.detailId = null; state.modal = null; render();
     } else if (action === "refresh") refresh();
@@ -311,6 +391,11 @@ app.addEventListener("submit", async (event) => {
   const form = event.target;
   try {
     if (form.id === "filter-form") { refreshSearchResults(); }
+    else if (form.id === "ai-form") {
+      const input = form.elements.message;
+      const message = input.value.trim();
+      if (message && !state.assistant.busy) await sendAssistantMessage(message);
+    }
     else if (form.id === "add-restaurant-form") {
       const data = new FormData(form);
       const file = form.querySelector("#new-menu-photo").files[0];
