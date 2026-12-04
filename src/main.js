@@ -7,14 +7,14 @@ import { MockRepository } from "./services/mock-repository.js";
 import { MockPhotoStorage, validateMenuPhoto } from "./services/mock-photo-storage.js";
 import { MockConfigRepository } from "./services/mock-config.js";
 import { ThemePreference } from "./services/theme-preference.js";
-import { firebaseConfig, hasFirebaseWebConfig } from "./firebase-config.js";
+import { firebaseConfig, hasFirebaseWebConfig } from "./firebase-config.js?v=ai-2026-12-04";
 
 let auth = new MockAuth();
 let authMode = "demo";
 let authInitError = "";
 if (hasFirebaseWebConfig(firebaseConfig)) {
   try {
-    const { createFirebaseAuth } = await import("./services/firebase-auth.js");
+    const { createFirebaseAuth } = await import("./services/firebase-auth.js?v=ai-2026-12-04");
     auth = await createFirebaseAuth(firebaseConfig);
     authMode = "firebase";
   } catch (error) {
@@ -235,7 +235,7 @@ async function sendAssistantMessage(rawMessage) {
   document.querySelector("#ai-transcript")?.scrollTo({ top: 999999, behavior: "smooth" });
   try {
     if (!state.assistant.service) {
-      const { createFirebaseAiAssistant } = await import("./services/firebase-ai-assistant.js");
+      const { createFirebaseAiAssistant } = await import("./services/firebase-ai-assistant.js?v=ai-2026-12-04");
       state.assistant.service = await createFirebaseAiAssistant(firebaseConfig);
     }
     const response = await state.assistant.service.sendMessage(message, assistantContext());
