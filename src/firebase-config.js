@@ -1,10 +1,10 @@
 // Firebase Web app settings are public client configuration, not service credentials.
 // Copy these values from Firebase Console > Project settings > Your apps.
 export const firebaseConfig = Object.freeze({
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  appId: "",
+  apiKey: "AIzaSyBf3r1Fj_0RvPEuly6G5eE8g2oK4HdDZSI",
+  authDomain: "project-b-a2780.firebaseapp.com",
+  projectId: "project-b-a2780",
+  appId: "1:242416174168:web:29d7b195d0ba08825af62d",
 });
 
 export function hasFirebaseWebConfig(config = firebaseConfig) {
