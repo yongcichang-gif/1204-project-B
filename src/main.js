@@ -7,14 +7,14 @@ import { MockRepository } from "./services/mock-repository.js";
 import { MockPhotoStorage, validateMenuPhoto } from "./services/mock-photo-storage.js";
 import { MockConfigRepository } from "./services/mock-config.js";
 import { ThemePreference } from "./services/theme-preference.js";
-import { firebaseConfig, hasFirebaseWebConfig } from "./firebase-config.js?v=ai-2026-12-04";
+import { firebaseConfig, hasFirebaseWebConfig } from "./firebase-config.js?v=ai-2026-12-11";
 
 let auth = new MockAuth();
 let authMode = "demo";
 let authInitError = "";
 if (hasFirebaseWebConfig(firebaseConfig)) {
   try {
-    const { createFirebaseAuth } = await import("./services/firebase-auth.js?v=ai-2026-12-04");
+    const { createFirebaseAuth } = await import("./services/firebase-auth.js?v=ai-2026-12-11");
     auth = await createFirebaseAuth(firebaseConfig);
     authMode = "firebase";
   } catch (error) {
@@ -235,14 +235,18 @@ async function sendAssistantMessage(rawMessage) {
   document.querySelector("#ai-transcript")?.scrollTo({ top: 999999, behavior: "smooth" });
   try {
     if (!state.assistant.service) {
-      const { createFirebaseAiAssistant } = await import("./services/firebase-ai-assistant.js?v=ai-2026-12-04");
+      const { createFirebaseAiAssistant } = await import("./services/firebase-ai-assistant.js?v=ai-2026-12-11");
       state.assistant.service = await createFirebaseAiAssistant(firebaseConfig);
     }
     const response = await state.assistant.service.sendMessage(message, assistantContext());
     state.assistant.messages.push({ role: "assistant", text: response || "我目前沒有整理出合適的回覆，請換個方式問我。" });
   } catch (error) {
     const messageText = error?.message || "AI 服務暫時無法回應，請稍後再試。";
-    state.assistant.error = messageText.includes("尚未設定 Firebase App Check")
+    state.assistant.error = error?.code === "ai/blocked-response"
+      ? "AI 無法處理這次提問，請換個問法再試。"
+      : error?.code === "ai/empty-response"
+        ? "AI 這次沒有產生文字回覆，請稍後再試；如果持續發生，請回報管理者檢查 AI 服務。"
+        : messageText.includes("尚未設定 Firebase App Check")
       ? messageText
       : /429|quota|resource-exhausted/i.test(messageText)
         ? "AI 服務目前達到使用上限，請稍後再試。"
