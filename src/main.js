@@ -7,14 +7,14 @@ import { MockRepository } from "./services/mock-repository.js";
 import { MockPhotoStorage, validateMenuPhoto } from "./services/mock-photo-storage.js";
 import { MockConfigRepository } from "./services/mock-config.js";
 import { ThemePreference } from "./services/theme-preference.js";
-import { firebaseConfig, hasFirebaseWebConfig } from "./firebase-config.js?v=restaurant-info-2026-12-11";
+import { firebaseConfig, hasFirebaseWebConfig } from "./firebase-config.js?v=restaurant-info-2026-12-11-2";
 
 let auth = new MockAuth();
 let authMode = "demo";
 let authInitError = "";
 if (hasFirebaseWebConfig(firebaseConfig)) {
   try {
-    const { createFirebaseAuth } = await import("./services/firebase-auth.js?v=restaurant-info-2026-12-11");
+    const { createFirebaseAuth } = await import("./services/firebase-auth.js?v=restaurant-info-2026-12-11-2");
     auth = await createFirebaseAuth(firebaseConfig);
     authMode = "firebase";
   } catch (error) {
@@ -76,8 +76,7 @@ function openLabel(restaurant) {
 }
 function categoryText(restaurant) { return (restaurant.categories || []).map((value) => CATEGORY_LABELS[value] || value).join("・") || "類型待補"; }
 function hasMissingRestaurantInfo(restaurant) {
-  return restaurant.latitude == null || restaurant.longitude == null
-    || !restaurant.scope || !(restaurant.categories || []).length
+  return !restaurant.scope || !(restaurant.categories || []).length
     || restaurant.priceMin == null || restaurant.priceMax == null
     || !restaurant.openingHours
     || !restaurant.shortDescription || restaurant.shortDescription === "由使用者新增。";
@@ -192,11 +191,9 @@ function restaurantInfoModal(restaurantId) {
   const scopeOptions = [["campus", "校園內"], ["nearby", "中大周邊"], ["offCampus", "離開學校"]];
   const categoryOptions = Object.entries(CATEGORY_LABELS);
   const days = ["日", "一", "二", "三", "四", "五", "六"];
-  const missingCoordinates = restaurant.latitude == null || restaurant.longitude == null;
   const missingPrice = restaurant.priceMin == null || restaurant.priceMax == null;
   const missingDescription = !restaurant.shortDescription || restaurant.shortDescription === "由使用者新增。";
   return `<div class="modal-backdrop" data-action="close-info-modal"><section class="record-modal supplement-modal" role="dialog" aria-modal="true" aria-labelledby="supplement-title" data-modal-content><button class="modal-close" data-action="close-info-modal" aria-label="關閉">${icon("close")}</button><p class="eyebrow">COMMUNITY CONTRIBUTION</p><h2 id="supplement-title">補充店家資訊</h2><p class="record-modal-copy">${escapeHtml(restaurant.name)}｜只補上空白資料，已有內容會保留。</p><form id="restaurant-info-form" data-restaurant-id="${escapeHtml(restaurant.id)}">
-    ${missingCoordinates ? `<fieldset class="supplement-group"><legend>地圖座標 <small>選填</small></legend><p>在地圖長按店家位置可取得座標；補上後即可估算步行距離，不知道時可略過。</p><div class="supplement-grid"><label class="field-label" for="restaurant-latitude">緯度<input class="text-input" id="restaurant-latitude" name="latitude" type="number" min="-90" max="90" step="any" value="${restaurant.latitude ?? ""}" placeholder="例如 24.9683"></label><label class="field-label" for="restaurant-longitude">經度<input class="text-input" id="restaurant-longitude" name="longitude" type="number" min="-180" max="180" step="any" value="${restaurant.longitude ?? ""}" placeholder="例如 121.1944"></label></div></fieldset>` : ""}
     ${!restaurant.scope ? `<fieldset class="supplement-group"><legend>店家區域 <small>選填</small></legend><select class="text-input" name="scope"><option value="">選擇區域</option>${scopeOptions.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></fieldset>` : ""}
     ${!(restaurant.categories || []).length ? `<fieldset class="supplement-group"><legend>餐點類型 <small>可複選</small></legend><div class="supplement-options">${categoryOptions.map(([value, label]) => `<label class="supplement-check"><input type="checkbox" name="categories" value="${value}"><span>${label}</span></label>`).join("")}</div></fieldset>` : ""}
     ${missingPrice ? `<fieldset class="supplement-group"><legend>每人價位 <small>選填</small></legend><div class="supplement-grid"><label class="field-label" for="restaurant-price-min">最低價<input class="text-input" id="restaurant-price-min" name="priceMin" type="number" min="1" step="1" value="${restaurant.priceMin ?? ""}" placeholder="例如 80"></label><label class="field-label" for="restaurant-price-max">最高價<input class="text-input" id="restaurant-price-max" name="priceMax" type="number" min="1" step="1" value="${restaurant.priceMax ?? ""}" placeholder="例如 150"></label></div></fieldset>` : ""}
@@ -259,7 +256,7 @@ async function sendAssistantMessage(rawMessage) {
   document.querySelector("#ai-transcript")?.scrollTo({ top: 999999, behavior: "smooth" });
   try {
     if (!state.assistant.service) {
-      const { createFirebaseAiAssistant } = await import("./services/firebase-ai-assistant.js?v=restaurant-info-2026-12-11");
+      const { createFirebaseAiAssistant } = await import("./services/firebase-ai-assistant.js?v=restaurant-info-2026-12-11-2");
       state.assistant.service = await createFirebaseAiAssistant(firebaseConfig);
     }
     const response = await state.assistant.service.sendMessage(message, assistantContext());
@@ -453,8 +450,6 @@ app.addEventListener("submit", async (event) => {
       const data = new FormData(form);
       const restaurantId = form.dataset.restaurantId;
       repository.supplementRestaurantInfo(restaurantId, {
-        latitude: data.get("latitude"),
-        longitude: data.get("longitude"),
         scope: data.get("scope"),
         categories: data.getAll("categories"),
         priceMin: data.get("priceMin"),

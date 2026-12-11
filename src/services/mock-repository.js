@@ -89,27 +89,12 @@ export class MockRepository {
     if (!restaurant) throw new Error("找不到這間店家，請重新整理後再試。");
     const changes = {};
     const text = (value) => String(value ?? "").trim();
-    const latitudeText = text(input.latitude);
-    const longitudeText = text(input.longitude);
-
-    if (restaurant.latitude == null || restaurant.longitude == null) {
-      if (latitudeText || longitudeText) {
-        if (!latitudeText || !longitudeText) throw new Error("請同時填寫緯度與經度。");
-        const latitude = Number(latitudeText);
-        const longitude = Number(longitudeText);
-        if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
-          throw new Error("請輸入有效的緯度與經度。");
-        }
-        if (restaurant.latitude == null) changes.latitude = latitude;
-        if (restaurant.longitude == null) changes.longitude = longitude;
-      }
-    }
 
     const allowedScopes = new Set(["campus", "nearby", "offCampus"]);
     const scope = text(input.scope);
     if (!restaurant.scope && allowedScopes.has(scope)) changes.scope = scope;
 
-    const allowedCategories = new Set(["rice", "noodles", "snacks", "light"]);
+    const allowedCategories = new Set(["rice", "noodles", "snacks", "light", "drinks", "desserts", "other"]);
     if (!(restaurant.categories || []).length && Array.isArray(input.categories)) {
       const categories = [...new Set(input.categories.filter((category) => allowedCategories.has(category)))];
       if (categories.length) changes.categories = categories;

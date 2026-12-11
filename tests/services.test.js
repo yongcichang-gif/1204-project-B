@@ -65,35 +65,37 @@ test("使用者可補上店家缺少的推薦資訊並保留已存在的內容",
   const repository = new MockRepository(new MemoryStorage());
   const item = repository.addRestaurant({ name: "資料待補店", address: "中大路 2 號" }, "user-a");
   repository.supplementRestaurantInfo(item.id, {
-    latitude: "24.9683", longitude: "121.1944", scope: "nearby", categories: ["rice"],
+    scope: "nearby", categories: ["rice", "drinks", "desserts", "other"],
     priceMin: "80", priceMax: "120", days: ["1", "2", "3", "4", "5"],
     open: "10:00", close: "20:00", shortDescription: "提供家常飯食。",
   }, "user-b");
   const saved = repository.getRestaurants().find((restaurant) => restaurant.id === item.id);
-  assert.equal(saved.latitude, 24.9683);
-  assert.equal(saved.longitude, 121.1944);
+  assert.equal(saved.latitude, null);
+  assert.equal(saved.longitude, null);
   assert.equal(saved.scope, "nearby");
-  assert.deepEqual(saved.categories, ["rice"]);
+  assert.deepEqual(saved.categories, ["rice", "drinks", "desserts", "other"]);
   assert.equal(saved.priceMin, 80);
   assert.equal(saved.priceMax, 120);
   assert.deepEqual(saved.openingHours, { days: [1, 2, 3, 4, 5], open: "10:00", close: "20:00" });
   assert.equal(saved.shortDescription, "提供家常飯食。");
   assert.equal(saved.updatedBy, "user-b");
   assert.throws(() => repository.supplementRestaurantInfo(item.id, {
-    latitude: "24.9", longitude: "121.1", scope: "offCampus", categories: ["noodles"],
+    scope: "offCampus", categories: ["noodles"],
     priceMin: "20", priceMax: "30", days: ["0"], open: "08:00", close: "09:00",
     shortDescription: "改寫既有資料",
   }, "user-c"), /至少補上一項/);
+  assert.throws(() => repository.supplementRestaurantInfo(item.id, {
+    latitude: "24.9", longitude: "121.1",
+  }, "user-c"), /至少補上一項/);
   const unchanged = repository.getRestaurants().find((restaurant) => restaurant.id === item.id);
   assert.equal(unchanged.scope, "nearby");
-  assert.deepEqual(unchanged.categories, ["rice"]);
+  assert.deepEqual(unchanged.categories, ["rice", "drinks", "desserts", "other"]);
   assert.equal(unchanged.priceMin, 80);
 });
 
-test("店家補充資料拒絕不完整的座標、價位與營業時間", () => {
+test("店家補充資料拒絕不完整價位與營業時間，也不接受座標欄位", () => {
   const repository = new MockRepository(new MemoryStorage());
   const item = repository.addRestaurant({ name: "資料待補店", address: "中大路 2 號" }, "user-a");
-  assert.throws(() => repository.supplementRestaurantInfo(item.id, { latitude: "24.9" }, "user-a"), /同時填寫/);
   assert.throws(() => repository.supplementRestaurantInfo(item.id, { priceMin: "80" }, "user-a"), /最高價不可低於最低價/);
   assert.throws(() => repository.supplementRestaurantInfo(item.id, { days: ["1"], open: "10:00" }, "user-a"), /營業時間請選擇/);
   const unchanged = repository.getRestaurants().find((restaurant) => restaurant.id === item.id);

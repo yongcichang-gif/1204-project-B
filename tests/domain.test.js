@@ -81,6 +81,11 @@ test("店家搜尋可用地址找到新店", () => {
   assert.deepEqual(applyFilters([restaurant], [], { keyword: "中大路 100" }).map((item) => item.id), [restaurant.id]);
 });
 
+test("新增飲料、甜點與其他餐點類型可套用篩選", () => {
+  const drinksAndDesserts = { ...base, id: "new-category", categories: ["drinks", "desserts", "other"] };
+  assert.deepEqual(applyFilters([drinksAndDesserts], [], { categories: ["desserts"] }).map((item) => item.id), ["new-category"]);
+});
+
 test("近期排除條件同樣套用在店家搜尋", () => {
   const now = at("2026-12-04T04:00:00.000Z");
   const records = [{ restaurantId: base.id, eatenAt: now.toISOString() }];

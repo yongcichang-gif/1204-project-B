@@ -70,6 +70,9 @@ export const CATEGORY_LABELS = Object.freeze({
   noodles: "麵類",
   snacks: "小吃",
   light: "輕食",
+  drinks: "飲料",
+  desserts: "甜點",
+  other: "其他",
 });
 
 export const SCOPE_LABELS = Object.freeze({
