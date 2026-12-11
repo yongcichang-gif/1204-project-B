@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MockAuth } from "../src/services/mock-auth.js";
-import { MockRepository } from "../src/services/mock-repository.js";
+import { MockRepository, repositoryKeys } from "../src/services/mock-repository.js";
 import { MockPhotoStorage, validateMenuPhoto, photoLimits } from "../src/services/mock-photo-storage.js";
 import { ThemePreference } from "../src/services/theme-preference.js";
 import { hasFirebaseWebConfig } from "../src/firebase-config.js";
+import { SEED_RESTAURANTS } from "../src/data/seed-data.js";
 
 class MemoryStorage {
   values = new Map();
@@ -44,24 +45,38 @@ test("店家集合共用，紀錄依 UID 隔離並依時間排序", () => {
   const restaurant = repository.getRestaurants()[0];
   repository.createMealRecord("user-a", restaurant, "2026-12-03T04:00:00Z");
   repository.createMealRecord("user-a", restaurant, "2026-12-04T04:00:00Z");
-  assert.equal(repository.getRestaurants().length, 11);
+  assert.equal(repository.getRestaurants().length, 10);
   assert.equal(repository.getMealRecords("user-a").length, 2);
   assert.equal(repository.getMealRecords("user-a")[0].eatenAt, "2026-12-04T04:00:00.000Z");
   assert.equal(repository.getMealRecords("user-b").length, 0);
 });
 
-test("新增店家須有名稱與地址，並以待確認狀態建立", () => {
+test("新增店家只需名稱與地址，建立後立即進入可用清單", () => {
   const repository = new MockRepository(new MemoryStorage());
   assert.throws(() => repository.addRestaurant({ name: "好店", address: " " }, "user-a"), /必填/);
   const item = repository.addRestaurant({ name: "測試小店", address: "中央大學附近" }, "user-a");
-  assert.equal(item.locationStatus, "pending");
+  assert.equal(item.locationStatus, undefined);
   assert.equal(item.latitude, null);
   assert.equal(item.createdBy, "user-a");
+  assert.equal(repository.getRestaurants().some((restaurant) => restaurant.id === item.id), true);
+});
+
+test("existing pending stores migrate to direct-add data and remove the old demo row", () => {
+  const storage = new MemoryStorage();
+  storage.setItem(repositoryKeys.RESTAURANTS_KEY, JSON.stringify([
+    { ...SEED_RESTAURANTS[0], locationStatus: "verified" },
+    { id: "legacy-added", name: "使用者新增店家", address: "中大路 1 號", locationStatus: "pending", shortDescription: "位置待管理者確認，確認後即可參與距離推薦。" },
+    { id: "pending-location", name: "舊示範店", address: "中大路附近", locationStatus: "pending" },
+  ]));
+  const restaurants = new MockRepository(storage).getRestaurants();
+  assert.deepEqual(restaurants.map((restaurant) => restaurant.id), [SEED_RESTAURANTS[0].id, "legacy-added"]);
+  assert.equal(restaurants[1].locationStatus, undefined);
+  assert.equal(restaurants[1].shortDescription, "由使用者新增。");
 });
 
 test("新增菜單索引保存上傳者與檔案中繼資料並更新店家狀態", () => {
   const repository = new MockRepository(new MemoryStorage());
-  const restaurant = repository.getRestaurants().find((item) => item.locationStatus === "pending");
+  const restaurant = repository.addRestaurant({ name: "新店", address: "中大路 1 號" }, "user-a");
   const photo = repository.addPhotoIndex(restaurant.id, {
     id: "photo-123", storagePath: `mock/restaurants/${restaurant.id}/menuPhotos/photo-123`,
     contentType: "image/png", sizeBytes: 2048,

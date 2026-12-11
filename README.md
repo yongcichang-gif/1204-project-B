@@ -34,7 +34,7 @@ AI 助手使用 Gemini Developer API 的 Gemini 4 Hydrogen 免費層，網站來
 - Firebase Authentication Google 登入 adapter（填入 Web app 設定並啟用 provider 後生效）
 - 規則式推薦、換一批、店家資訊
 - 店名搜尋、校內／校外、距離、類型、價位、近期用餐篩選
-- 新增店家與菜單照片；新店家先標記為位置待確認
+- 使用者可直接新增店家；新增後立即出現在店家清單與推薦候選
 - 模擬照片儲存（IndexedDB），店家及紀錄資料儲存（localStorage）
 - 私人用餐紀錄新增、修改、刪除
 - RWD：手機底部導覽與桌面版導覽
@@ -55,6 +55,6 @@ AI 助手使用 Gemini Developer API 的 Gemini 4 Hydrogen 免費層，網站來
 node --test
 ```
 
-測試涵蓋距離估算、營業時段、台北時間轉換、72 小時排除、推薦去重、條件篩選、模擬登入與資料隔離、用餐紀錄維護、店家待確認狀態，以及照片類型與大小驗證。前端畫面流程亦以瀏覽器操作驗證。
+測試涵蓋距離估算、營業時段、台北時間轉換、72 小時排除、推薦去重、條件篩選、模擬登入與資料隔離、用餐紀錄維護、使用者直接新增店家，以及照片類型與大小驗證。前端畫面流程亦以瀏覽器操作驗證。
 
 正式串接時以 Firebase Authentication、Cloud Firestore 與 Firebase Storage adapter 取代 `src/services` 中的 mock service；UI 與推薦規則位於獨立模組。

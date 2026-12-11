@@ -7,7 +7,7 @@ import { isRestaurantOpen, taipeiDateTimeFromInput, toLocalDateTimeValue } from 
 const base = {
   id: "place-a", name: "中大好食堂", address: "中大路 1 號", latitude: 24.969,
   longitude: 121.195, scope: "nearby", categories: ["rice"], priceMin: 80,
-  priceMax: 120, openingHours: null, locationStatus: "verified", menuStatus: "missing",
+  priceMax: 120, openingHours: null, menuStatus: "missing",
 };
 const at = (iso) => new Date(iso);
 
@@ -51,21 +51,22 @@ test("推薦排除 72 小時內用餐，保留逾期紀錄並抽出互不重複�
   assert.equal(new Set(batch.items.map((item) => item.id)).size, 2);
 });
 
-test("推薦排除已打烊與位置未確認店家，營業未知仍可候選", () => {
+test("推薦排除已打烊店家，但可納入使用者直接新增且資料未補齊的店家", () => {
   const now = at("2026-12-04T04:00:00.000Z");
   const restaurants = [
     { ...base, id: "closed", openingHours: { days: [5], open: "08:00", close: "10:00" } },
-    { ...base, id: "pending", locationStatus: "pending" },
+    { id: "new", name: "新店", address: "中大路 100 號", latitude: null, longitude: null, scope: null, categories: [], priceMin: null, priceMax: null, openingHours: null },
     { ...base, id: "unknown" },
   ];
-  assert.deepEqual(getRecommendationCandidates(restaurants, [], { now }).map((item) => item.id), ["unknown"]);
+  assert.deepEqual(getRecommendationCandidates(restaurants, [], { now }).map((item) => item.id), ["new", "unknown"]);
+  assert.equal(applyFilters([restaurants[1]], [], {}).length, 1);
 });
 
 test("搜尋、價位重疊及多條件篩選採 AND 邏輯", () => {
   const restaurants = [
     { ...base, id: "near", categories: ["rice", "light"], priceMin: 90, priceMax: 125, walkMinutes: 5 },
     { ...base, id: "far", name: "遠方麵館", categories: ["noodles"], priceMin: 120, priceMax: 160, walkMinutes: 12, scope: "offCampus" },
-    { ...base, id: "pending", locationStatus: "pending", name: "中大好食堂新店" },
+    { ...base, id: "new", name: "中大好食堂新店", scope: null, categories: [], priceMin: null, priceMax: null, walkMinutes: null },
   ];
   const result = applyFilters(restaurants, [], {
     keyword: "好食", scopes: ["campusNearby"], categories: ["rice"], maxWalkMinutes: 5,
@@ -73,6 +74,11 @@ test("搜尋、價位重疊及多條件篩選採 AND 邏輯", () => {
   });
   assert.deepEqual(result.map((item) => item.id), ["near"]);
   assert.deepEqual(applyFilters(restaurants, [], { keyword: "麵" }).map((item) => item.id), ["far"]);
+});
+
+test("店家搜尋可用地址找到新店", () => {
+  const restaurant = { ...base, name: "巷口小店", address: "中央大學中大路 100 號" };
+  assert.deepEqual(applyFilters([restaurant], [], { keyword: "中大路 100" }).map((item) => item.id), [restaurant.id]);
 });
 
 test("近期排除條件同樣套用在店家搜尋", () => {

@@ -15,7 +15,23 @@ export class MockRepository {
   getRestaurants() {
     const raw = this.storage?.getItem(RESTAURANTS_KEY);
     if (raw) {
-      try { return JSON.parse(raw); } catch { this.storage?.removeItem(RESTAURANTS_KEY); }
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const restaurants = parsed
+            .filter((item) => item?.id !== "pending-location")
+            .map((item) => {
+              const migrated = { ...item };
+              delete migrated.locationStatus;
+              if (migrated.shortDescription === "位置待管理者確認，確認後即可參與距離推薦。") {
+                migrated.shortDescription = "由使用者新增。";
+              }
+              return migrated;
+            });
+          if (JSON.stringify(restaurants) !== JSON.stringify(parsed)) this.#writeRestaurants(restaurants);
+          return restaurants;
+        }
+      } catch { this.storage?.removeItem(RESTAURANTS_KEY); }
     }
     const seeded = clone(SEED_RESTAURANTS);
     this.#writeRestaurants(seeded);
@@ -54,13 +70,12 @@ export class MockRepository {
       priceMin: null,
       priceMax: null,
       openingHours: null,
-      locationStatus: "pending",
       menuStatus: "missing",
       menuPhotos: [],
       createdBy: uid,
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
-      shortDescription: "位置待管理者確認，確認後即可參與距離推薦。",
+      shortDescription: "由使用者新增。",
     };
     restaurants.unshift(restaurant);
     this.#writeRestaurants(restaurants);

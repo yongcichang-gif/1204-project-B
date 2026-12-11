@@ -22,7 +22,6 @@ export function applyFilters(restaurants, records, filters = {}, now = new Date(
   const maxPrice = filters.priceBand?.max ?? null;
 
   return restaurants.filter((restaurant) => {
-    if (restaurant.locationStatus !== "verified") return false;
     if (selectedScopes.length) {
       const isCampusNearby = ["campus", "nearby"].includes(restaurant.scope);
       const matchesScope = (isCampusNearby && selectedScopes.includes("campusNearby")) || (restaurant.scope === "offCampus" && selectedScopes.includes("offCampus"));
@@ -37,20 +36,11 @@ export function applyFilters(restaurants, records, filters = {}, now = new Date(
       if (minPrice != null && restaurant.priceMax < minPrice) return false;
     }
     if (keyword) {
-      const haystack = [restaurant.name, ...(restaurant.categories || []).map((category) => category.toLocaleLowerCase("zh-TW"))]
+      const haystack = [restaurant.name, restaurant.address, ...(restaurant.categories || []).map((category) => category.toLocaleLowerCase("zh-TW"))]
         .join(" ").toLocaleLowerCase("zh-TW");
       if (!haystack.includes(keyword)) return false;
     }
     return true;
-  });
-}
-
-export function pendingLocationMatches(restaurants, keyword = "") {
-  const term = keyword.trim().toLocaleLowerCase("zh-TW");
-  return restaurants.filter((restaurant) => {
-    if (restaurant.locationStatus === "verified") return false;
-    if (!term) return true;
-    return `${restaurant.name} ${restaurant.address}`.toLocaleLowerCase("zh-TW").includes(term);
   });
 }
 
@@ -63,9 +53,7 @@ export function getRecommendationCandidates(restaurants, records, { now = new Da
     .map((record) => record.restaurantId));
 
   return restaurants.filter((restaurant) => {
-    if (restaurant.locationStatus !== "verified") return false;
-    if (!restaurant.name || !restaurant.scope || !restaurant.categories?.length) return false;
-    if (restaurant.priceMin == null || restaurant.priceMax == null) return false;
+    if (!restaurant.name) return false;
     if (isRestaurantOpen(restaurant, now) === false) return false;
     if (excludeRecent && recentIds.has(restaurant.id)) return false;
     return true;
@@ -97,6 +85,6 @@ export function buildReason(restaurant, records, now = new Date()) {
   const recentlyEaten = records.some((record) => record.restaurantId === restaurant.id && new Date(record.eatenAt).getTime() >= now.getTime() - RECENT_WINDOW_MS);
   if (!recentlyEaten) reasons.push("最近 3 天尚未記錄吃過");
   if (isRestaurantOpen(restaurant, now) === true) reasons.push("目前營業中");
-  else if (isRestaurantOpen(restaurant, now) === null) reasons.push("營業資訊待確認");
+  else if (isRestaurantOpen(restaurant, now) === null) reasons.push("營業資訊未提供");
   return reasons.slice(0, 2).join("，");
 }
