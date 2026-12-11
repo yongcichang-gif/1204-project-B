@@ -82,6 +82,74 @@ export class MockRepository {
     return restaurant;
   }
 
+  supplementRestaurantInfo(restaurantId, input, uid, now = new Date()) {
+    if (!uid) throw new Error("請先登入才能補充店家資訊。");
+    const restaurants = this.getRestaurants();
+    const restaurant = restaurants.find((item) => item.id === restaurantId);
+    if (!restaurant) throw new Error("找不到這間店家，請重新整理後再試。");
+    const changes = {};
+    const text = (value) => String(value ?? "").trim();
+    const latitudeText = text(input.latitude);
+    const longitudeText = text(input.longitude);
+
+    if (restaurant.latitude == null || restaurant.longitude == null) {
+      if (latitudeText || longitudeText) {
+        if (!latitudeText || !longitudeText) throw new Error("請同時填寫緯度與經度。");
+        const latitude = Number(latitudeText);
+        const longitude = Number(longitudeText);
+        if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+          throw new Error("請輸入有效的緯度與經度。");
+        }
+        if (restaurant.latitude == null) changes.latitude = latitude;
+        if (restaurant.longitude == null) changes.longitude = longitude;
+      }
+    }
+
+    const allowedScopes = new Set(["campus", "nearby", "offCampus"]);
+    const scope = text(input.scope);
+    if (!restaurant.scope && allowedScopes.has(scope)) changes.scope = scope;
+
+    const allowedCategories = new Set(["rice", "noodles", "snacks", "light"]);
+    if (!(restaurant.categories || []).length && Array.isArray(input.categories)) {
+      const categories = [...new Set(input.categories.filter((category) => allowedCategories.has(category)))];
+      if (categories.length) changes.categories = categories;
+    }
+
+    const minText = text(input.priceMin);
+    const maxText = text(input.priceMax);
+    if (restaurant.priceMin == null || restaurant.priceMax == null) {
+      if (minText || maxText) {
+        const priceMin = minText ? Number(minText) : restaurant.priceMin;
+        const priceMax = maxText ? Number(maxText) : restaurant.priceMax;
+        if (!Number.isFinite(priceMin) || !Number.isFinite(priceMax) || priceMin <= 0 || priceMax < priceMin) {
+          throw new Error("請輸入有效的最低與最高價位，最高價不可低於最低價。");
+        }
+        if (restaurant.priceMin == null) changes.priceMin = priceMin;
+        if (restaurant.priceMax == null) changes.priceMax = priceMax;
+      }
+    }
+
+    const days = [...new Set((Array.isArray(input.days) ? input.days : []).map(Number).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6))];
+    const opens = text(input.open);
+    const closes = text(input.close);
+    const hasHours = days.length || opens || closes;
+    const validTime = (value) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+    if (!restaurant.openingHours && hasHours) {
+      if (!days.length || !validTime(opens) || !validTime(closes)) throw new Error("營業時間請選擇至少一天，並填寫完整的開始與結束時間。");
+      changes.openingHours = { days, open: opens, close: closes };
+    }
+
+    const description = text(input.shortDescription);
+    if ((!restaurant.shortDescription || restaurant.shortDescription === "由使用者新增。") && description) {
+      changes.shortDescription = description;
+    }
+
+    if (!Object.keys(changes).length) throw new Error("請至少補上一項尚未提供的資訊。");
+    Object.assign(restaurant, changes, { updatedAt: now.toISOString(), updatedBy: uid });
+    this.#writeRestaurants(restaurants);
+    return restaurant;
+  }
+
   addPhotoIndex(restaurantId, photoMetadata, uid, now = new Date()) {
     if (!uid) throw new Error("請先登入才能上傳菜單照片。");
     const restaurants = this.getRestaurants();

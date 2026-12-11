@@ -7,14 +7,14 @@ import { MockRepository } from "./services/mock-repository.js";
 import { MockPhotoStorage, validateMenuPhoto } from "./services/mock-photo-storage.js";
 import { MockConfigRepository } from "./services/mock-config.js";
 import { ThemePreference } from "./services/theme-preference.js";
-import { firebaseConfig, hasFirebaseWebConfig } from "./firebase-config.js?v=direct-add-2026-12-11";
+import { firebaseConfig, hasFirebaseWebConfig } from "./firebase-config.js?v=restaurant-info-2026-12-11";
 
 let auth = new MockAuth();
 let authMode = "demo";
 let authInitError = "";
 if (hasFirebaseWebConfig(firebaseConfig)) {
   try {
-    const { createFirebaseAuth } = await import("./services/firebase-auth.js?v=direct-add-2026-12-11");
+    const { createFirebaseAuth } = await import("./services/firebase-auth.js?v=restaurant-info-2026-12-11");
     auth = await createFirebaseAuth(firebaseConfig);
     authMode = "firebase";
   } catch (error) {
@@ -75,6 +75,13 @@ function openLabel(restaurant) {
   return status === true ? "營業中" : status === false ? "目前休息" : "營業資訊未提供";
 }
 function categoryText(restaurant) { return (restaurant.categories || []).map((value) => CATEGORY_LABELS[value] || value).join("・") || "類型待補"; }
+function hasMissingRestaurantInfo(restaurant) {
+  return restaurant.latitude == null || restaurant.longitude == null
+    || !restaurant.scope || !(restaurant.categories || []).length
+    || restaurant.priceMin == null || restaurant.priceMax == null
+    || !restaurant.openingHours
+    || !restaurant.shortDescription || restaurant.shortDescription === "由使用者新增。";
+}
 function distanceText(restaurant) {
   if (restaurant.distanceMeters == null) return "步行距離未提供";
   const distance = restaurant.distanceMeters < 1000 ? `${Math.round(restaurant.distanceMeters)} 公尺` : `${(restaurant.distanceMeters / 1000).toFixed(1)} 公里`;
@@ -138,7 +145,7 @@ function exploreView() {
   const prices = [{ key: "under100", label: "NT$ 100 以下", min: null, max: 100 }, { key: "100to150", label: "NT$ 101–150", min: 101, max: 150 }, { key: "over150", label: "NT$ 151 以上", min: 151, max: null }];
   const chosenPrice = state.filters.priceBand?.key || "";
   return `<main class="page-content explore-page">${pageHeading("FIND YOUR NEXT MEAL", "找一間剛好的", "用店名或條件，找到今天想吃的那一間。")}
-  <form id="filter-form" class="filter-panel"><label class="search-box">${icon("search")}<input name="keyword" type="search" placeholder="搜尋店名或餐點類型" value="${escapeHtml(state.filters.keyword)}" autocomplete="off"><button type="button" class="search-clear ${state.filters.keyword ? "is-visible" : ""}" data-action="clear-keyword" aria-label="清除搜尋">${icon("close")}</button></label>
+  <form id="filter-form" class="filter-panel"><label class="search-box">${icon("search")}<input name="keyword" type="search" placeholder="搜尋店名、地址或餐點類型" value="${escapeHtml(state.filters.keyword)}" autocomplete="off"><button type="button" class="search-clear ${state.filters.keyword ? "is-visible" : ""}" data-action="clear-keyword" aria-label="清除搜尋">${icon("close")}</button></label>
   <div class="filter-group"><span class="filter-label">想去哪裡</span><div class="chip-row"><label class="filter-chip"><input type="checkbox" name="scope" value="campusNearby" ${state.filters.scopes.includes("campusNearby") ? "checked" : ""}><span>校內附近</span></label><label class="filter-chip"><input type="checkbox" name="scope" value="offCampus" ${state.filters.scopes.includes("offCampus") ? "checked" : ""}><span>離開學校</span></label></div></div>
   <div class="filter-group"><span class="filter-label">步行時間上限</span><div class="chip-row">${[5, 10, 15].map((value) => `<label class="filter-chip"><input type="radio" name="walk" value="${value}" ${state.filters.maxWalkMinutes === value ? "checked" : ""}><span>${value} 分鐘</span></label>`).join("")}<label class="filter-chip"><input type="radio" name="walk" value="" ${state.filters.maxWalkMinutes == null ? "checked" : ""}><span>不限</span></label></div></div>
   <div class="filter-group"><span class="filter-label">餐點類型</span><div class="chip-row">${Object.entries(CATEGORY_LABELS).map(([value, label]) => `<label class="filter-chip"><input type="checkbox" name="category" value="${value}" ${state.filters.categories.includes(value) ? "checked" : ""}><span>${label}</span></label>`).join("")}</div></div>
@@ -176,7 +183,26 @@ function detailView() {
   const photos = restaurant.menuPhotos || [];
   const photoList = photos.length ? `<div class="menu-photo-grid">${photos.map((photo, index) => `<div class="menu-photo-tile ${photo.demoPlaceholder ? "menu-photo-demo" : ""}" ${photo.id ? `data-photo-id="${escapeHtml(photo.id)}"` : ""}>${photo.demoPlaceholder ? `<span class="photo-fallback">${icon("plate")}<small>示範菜單圖片 ${index + 1}</small></span>` : `<span class="photo-fallback">${icon("plate")}<small>菜單 ${index + 1}</small></span>`}</div>`).join("")}</div>` : `<div class="menu-empty">${icon("plate")}<span><b>菜單照片待補</b><small>登入者都可以協助補上菜單照片。</small></span></div>`;
   const hours = restaurant.openingHours ? `每週 ${restaurant.openingHours.days.map((day) => ["日", "一", "二", "三", "四", "五", "六"][day]).join("、")}　${restaurant.openingHours.open}–${restaurant.openingHours.close}` : "營業時間未提供";
-  return `<div class="modal-backdrop" data-action="close-detail"><section class="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title" data-modal-content><button class="modal-close" data-action="close-detail" aria-label="關閉">${icon("close")}</button><div class="detail-hero"><div class="detail-hero-shape"></div><span class="detail-emblem">${icon("plate")}</span><span class="detail-tag">${escapeHtml(SCOPE_LABELS[restaurant.scope] || "中大周邊")}</span></div><div class="detail-content"><p class="eyebrow">RESTAURANT DETAILS</p><h2 id="detail-title">${escapeHtml(restaurant.name)}</h2><p class="detail-address">${icon("pin")}${escapeHtml(restaurant.address)}</p><div class="detail-pills">${statusPills(restaurant)}<span class="open-badge ${isRestaurantOpen(restaurant) === true ? "is-open" : ""}"><i></i>${openLabel(restaurant)}</span></div><div class="detail-facts"><div><span>餐點類型</span><b>${escapeHtml(categoryText(restaurant))}</b></div><div><span>每人價位</span><b>${escapeHtml(money(restaurant))}</b></div><div><span>距離工程一館</span><b>${escapeHtml(distanceText(restaurant))}</b><small>估算距離，非即時導航</small></div><div><span>營業時間</span><b>${escapeHtml(hours)}</b></div></div><p class="detail-description">${escapeHtml(restaurant.shortDescription || "由中央大學附近的同學分享。")}</p><div class="menu-heading"><h3>菜單照片</h3><label class="button button-quiet upload-inline">${icon("plus")}補上照片<input type="file" data-role="detail-photo" accept="image/jpeg,image/png,image/webp"></label></div>${photoList}<div class="detail-actions"><button class="button button-outline" data-action="select" data-id="${escapeHtml(restaurant.id)}">選這間</button><button class="button button-dark" data-action="record-eaten" data-id="${escapeHtml(restaurant.id)}">我已吃 ${icon("arrow")}</button></div><p class="detail-note">「選這間」不會新增用餐紀錄；吃完後再按「我已吃」。</p></div></section></div>`;
+  const description = restaurant.shortDescription === "由使用者新增。" ? "店家詳細介紹尚未提供。" : restaurant.shortDescription || "由中央大學附近的同學分享。";
+  return `<div class="modal-backdrop" data-action="close-detail"><section class="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title" data-modal-content><button class="modal-close" data-action="close-detail" aria-label="關閉">${icon("close")}</button><div class="detail-hero"><div class="detail-hero-shape"></div><span class="detail-emblem">${icon("plate")}</span><span class="detail-tag">${escapeHtml(SCOPE_LABELS[restaurant.scope] || "地點未分類")}</span></div><div class="detail-content"><p class="eyebrow">RESTAURANT DETAILS</p><h2 id="detail-title">${escapeHtml(restaurant.name)}</h2><p class="detail-address">${icon("pin")}${escapeHtml(restaurant.address)}</p><div class="detail-pills">${statusPills(restaurant)}<span class="open-badge ${isRestaurantOpen(restaurant) === true ? "is-open" : ""}"><i></i>${openLabel(restaurant)}</span></div><div class="detail-facts"><div><span>餐點類型</span><b>${escapeHtml(categoryText(restaurant))}</b></div><div><span>每人價位</span><b>${escapeHtml(money(restaurant))}</b></div><div><span>距離工程一館</span><b>${escapeHtml(distanceText(restaurant))}</b><small>估算距離，非即時導航</small></div><div><span>營業時間</span><b>${escapeHtml(hours)}</b></div></div><p class="detail-description">${escapeHtml(description)}</p><div class="menu-heading"><h3>菜單照片</h3><label class="button button-quiet upload-inline">${icon("plus")}補上照片<input type="file" data-role="detail-photo" accept="image/jpeg,image/png,image/webp"></label></div>${photoList}<div class="detail-actions"><button class="button button-outline" data-action="select" data-id="${escapeHtml(restaurant.id)}">選這間</button><button class="button button-dark" data-action="record-eaten" data-id="${escapeHtml(restaurant.id)}">我已吃 ${icon("arrow")}</button>${hasMissingRestaurantInfo(restaurant) ? `<button class="button button-outline supplement-trigger" data-action="supplement-info" data-id="${escapeHtml(restaurant.id)}">補充店家資訊</button>` : ""}</div><p class="detail-note">「選這間」不會新增用餐紀錄；吃完後再按「我已吃」。${hasMissingRestaurantInfo(restaurant) ? "空白資訊可由使用者補上。" : ""}</p></div></section></div>`;
+}
+function restaurantInfoModal(restaurantId) {
+  const restaurant = state.restaurants.find((item) => item.id === restaurantId);
+  if (!restaurant) return "";
+  const scopeOptions = [["campus", "校園內"], ["nearby", "中大周邊"], ["offCampus", "離開學校"]];
+  const categoryOptions = Object.entries(CATEGORY_LABELS);
+  const days = ["日", "一", "二", "三", "四", "五", "六"];
+  const missingCoordinates = restaurant.latitude == null || restaurant.longitude == null;
+  const missingPrice = restaurant.priceMin == null || restaurant.priceMax == null;
+  const missingDescription = !restaurant.shortDescription || restaurant.shortDescription === "由使用者新增。";
+  return `<div class="modal-backdrop" data-action="close-info-modal"><section class="record-modal supplement-modal" role="dialog" aria-modal="true" aria-labelledby="supplement-title" data-modal-content><button class="modal-close" data-action="close-info-modal" aria-label="關閉">${icon("close")}</button><p class="eyebrow">COMMUNITY CONTRIBUTION</p><h2 id="supplement-title">補充店家資訊</h2><p class="record-modal-copy">${escapeHtml(restaurant.name)}｜只補上空白資料，已有內容會保留。</p><form id="restaurant-info-form" data-restaurant-id="${escapeHtml(restaurant.id)}">
+    ${missingCoordinates ? `<fieldset class="supplement-group"><legend>地圖座標 <small>選填</small></legend><p>在地圖長按店家位置可取得座標；補上後即可估算步行距離，不知道時可略過。</p><div class="supplement-grid"><label class="field-label" for="restaurant-latitude">緯度<input class="text-input" id="restaurant-latitude" name="latitude" type="number" min="-90" max="90" step="any" value="${restaurant.latitude ?? ""}" placeholder="例如 24.9683"></label><label class="field-label" for="restaurant-longitude">經度<input class="text-input" id="restaurant-longitude" name="longitude" type="number" min="-180" max="180" step="any" value="${restaurant.longitude ?? ""}" placeholder="例如 121.1944"></label></div></fieldset>` : ""}
+    ${!restaurant.scope ? `<fieldset class="supplement-group"><legend>店家區域 <small>選填</small></legend><select class="text-input" name="scope"><option value="">選擇區域</option>${scopeOptions.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></fieldset>` : ""}
+    ${!(restaurant.categories || []).length ? `<fieldset class="supplement-group"><legend>餐點類型 <small>可複選</small></legend><div class="supplement-options">${categoryOptions.map(([value, label]) => `<label class="supplement-check"><input type="checkbox" name="categories" value="${value}"><span>${label}</span></label>`).join("")}</div></fieldset>` : ""}
+    ${missingPrice ? `<fieldset class="supplement-group"><legend>每人價位 <small>選填</small></legend><div class="supplement-grid"><label class="field-label" for="restaurant-price-min">最低價<input class="text-input" id="restaurant-price-min" name="priceMin" type="number" min="1" step="1" value="${restaurant.priceMin ?? ""}" placeholder="例如 80"></label><label class="field-label" for="restaurant-price-max">最高價<input class="text-input" id="restaurant-price-max" name="priceMax" type="number" min="1" step="1" value="${restaurant.priceMax ?? ""}" placeholder="例如 150"></label></div></fieldset>` : ""}
+    ${!restaurant.openingHours ? `<fieldset class="supplement-group"><legend>營業時間 <small>選填</small></legend><div class="supplement-options">${days.map((day, value) => `<label class="supplement-check"><input type="checkbox" name="days" value="${value}"><span>${day}</span></label>`).join("")}</div><div class="supplement-grid"><label class="field-label" for="restaurant-open">開始時間<input class="text-input" id="restaurant-open" name="open" type="time"></label><label class="field-label" for="restaurant-close">結束時間<input class="text-input" id="restaurant-close" name="close" type="time"></label></div></fieldset>` : ""}
+    ${missingDescription ? `<fieldset class="supplement-group"><legend>店家介紹 <small>選填</small></legend><textarea class="text-input supplement-textarea" name="shortDescription" maxlength="300" placeholder="介紹招牌餐點或其他特色"></textarea></fieldset>` : ""}
+    <p class="form-footnote">資料目前儲存在此瀏覽器；其他裝置尚未同步。</p><div class="modal-actions"><button type="button" class="button button-outline" data-action="close-info-modal">取消</button><button type="submit" class="button button-dark">儲存補充資料</button></div></form></section></div>`;
 }
 function recordModal({ record = null, restaurantId = "" } = {}) {
   const title = record ? "修改用餐紀錄" : "記下這一餐";
@@ -233,7 +259,7 @@ async function sendAssistantMessage(rawMessage) {
   document.querySelector("#ai-transcript")?.scrollTo({ top: 999999, behavior: "smooth" });
   try {
     if (!state.assistant.service) {
-      const { createFirebaseAiAssistant } = await import("./services/firebase-ai-assistant.js?v=direct-add-2026-12-11");
+      const { createFirebaseAiAssistant } = await import("./services/firebase-ai-assistant.js?v=restaurant-info-2026-12-11");
       state.assistant.service = await createFirebaseAiAssistant(firebaseConfig);
     }
     const response = await state.assistant.service.sendMessage(message, assistantContext());
@@ -266,7 +292,7 @@ function render() {
   if (!state.user) { app.innerHTML = loginView(); return; }
   const views = { home: homeView, explore: exploreView, history: historyView, add: addView };
   const page = (views[state.page] || homeView)();
-  app.innerHTML = `<div class="app-shell"><header class="site-header"><a class="brand" href="#home" data-action="navigate" data-page="home"><span class="brand-mark">食</span><span>吃什麼</span><small>NCU FOOD FINDER</small></a><nav class="desktop-nav" aria-label="主要導覽">${navItem("home", "今天吃什麼", "home")}${navItem("explore", "找店家", "search")}${navItem("history", "用餐紀錄", "history")}${navItem("add", "分享店家", "plus")}</nav><div class="user-menu"><span class="user-avatar">${escapeHtml(initials(state.user.displayName))}</span><span class="user-name">${escapeHtml(state.user.displayName)}</span>${themeToggle()}<button class="logout-button" data-action="logout" title="登出" aria-label="登出">${icon("logout")}</button></div></header>${page}<nav class="mobile-nav" aria-label="主要導覽">${navItem("home", "推薦", "home")}${navItem("explore", "找店", "search")}${navItem("history", "紀錄", "history")}${navItem("add", "分享", "plus")}</nav>${detailView()}${state.modal === "record" ? recordModal(state.modalOptions || {}) : ""}<footer class="site-footer"><span>吃什麼 <i>·</i> 中央大學校園周邊</span><span>推薦距離皆為估算值</span></footer></div>${assistantWidget()}`;
+  app.innerHTML = `<div class="app-shell"><header class="site-header"><a class="brand" href="#home" data-action="navigate" data-page="home"><span class="brand-mark">食</span><span>吃什麼</span><small>NCU FOOD FINDER</small></a><nav class="desktop-nav" aria-label="主要導覽">${navItem("home", "今天吃什麼", "home")}${navItem("explore", "找店家", "search")}${navItem("history", "用餐紀錄", "history")}${navItem("add", "分享店家", "plus")}</nav><div class="user-menu"><span class="user-avatar">${escapeHtml(initials(state.user.displayName))}</span><span class="user-name">${escapeHtml(state.user.displayName)}</span>${themeToggle()}<button class="logout-button" data-action="logout" title="登出" aria-label="登出">${icon("logout")}</button></div></header>${page}<nav class="mobile-nav" aria-label="主要導覽">${navItem("home", "推薦", "home")}${navItem("explore", "找店", "search")}${navItem("history", "紀錄", "history")}${navItem("add", "分享", "plus")}</nav>${detailView()}${state.modal === "record" ? recordModal(state.modalOptions || {}) : state.modal === "restaurant-info" ? restaurantInfoModal(state.modalOptions?.restaurantId) : ""}<footer class="site-footer"><span>吃什麼 <i>·</i> 中央大學校園周邊</span><span>推薦距離皆為估算值</span></footer></div>${assistantWidget()}`;
   if (state.page === "explore") { renderExploreResults(); }
   hydratePhotoTiles();
 }
@@ -305,6 +331,7 @@ function currentFilters(form) {
 }
 function refreshSearchResults() { state.filters = currentFilters(document.querySelector("#filter-form")); renderExploreResults(); }
 function openRecordModal(options = {}) { state.modal = "record"; state.modalOptions = options; render(); document.querySelector("#record-restaurant")?.focus(); }
+function openRestaurantInfoModal(restaurantId) { state.modal = "restaurant-info"; state.modalOptions = { restaurantId }; render(); document.querySelector("#restaurant-info-form input, #restaurant-info-form select, #restaurant-info-form textarea")?.focus(); }
 function closeDetail() { state.detailId = null; render(); }
 function closeRecordModal() { state.modal = null; render(); }
 async function uploadPhoto(restaurantId, file) {
@@ -352,8 +379,10 @@ app.addEventListener("click", async (event) => {
     else if (action === "detail") { state.detailId = id; state.modal = null; render(); }
     else if (action === "close-detail") closeDetail();
     else if (action === "close-record-modal") closeRecordModal();
+    else if (action === "close-info-modal") closeRecordModal();
     else if (action === "select") { closeDetail(); showToast(`已選擇「${state.restaurants.find((item) => item.id === id)?.name || "這間店"}」，吃完後再建立用餐紀錄。`); }
     else if (action === "record-eaten") openRecordModal({ restaurantId: id });
+    else if (action === "supplement-info") openRestaurantInfoModal(id);
     else if (action === "relax-recent") { state.filters.excludeRecent = false; state.activeExcludeRecent = false; generateBatch({ reset: true, excludeRecent: false }); render(); }
     else if (action === "restart-recommendations") { generateBatch({ reset: true, excludeRecent: state.activeExcludeRecent !== false }); render(); }
     else if (action === "retry-load") {
@@ -420,6 +449,22 @@ app.addEventListener("submit", async (event) => {
         repository.createMealRecord(state.user.uid, restaurant, eatenAt);
       }
       loadData(); state.modal = null; state.detailId = null; generateBatch({ reset: true, excludeRecent: state.activeExcludeRecent !== false }); render(); showToast(form.dataset.recordId ? "用餐紀錄已更新。" : "用餐紀錄已新增。", "success");
+    } else if (form.id === "restaurant-info-form") {
+      const data = new FormData(form);
+      const restaurantId = form.dataset.restaurantId;
+      repository.supplementRestaurantInfo(restaurantId, {
+        latitude: data.get("latitude"),
+        longitude: data.get("longitude"),
+        scope: data.get("scope"),
+        categories: data.getAll("categories"),
+        priceMin: data.get("priceMin"),
+        priceMax: data.get("priceMax"),
+        days: data.getAll("days"),
+        open: data.get("open"),
+        close: data.get("close"),
+        shortDescription: data.get("shortDescription"),
+      }, state.user.uid);
+      loadData(); state.modal = null; render(); showToast("店家資訊已補充。", "success");
     }
   } catch (error) { showToast(error.message || "資料儲存失敗，請重試。", "error"); }
 });
