@@ -256,7 +256,7 @@ async function sendAssistantMessage(rawMessage) {
   document.querySelector("#ai-transcript")?.scrollTo({ top: 999999, behavior: "smooth" });
   try {
     if (!state.assistant.service) {
-      const { createFirebaseAiAssistant } = await import("./services/firebase-ai-assistant.js?v=restaurant-info-2026-12-11-2");
+      const { createFirebaseAiAssistant } = await import("./services/firebase-ai-assistant.js?v=restaurant-info-2026-12-11-3");
       state.assistant.service = await createFirebaseAiAssistant(firebaseConfig);
     }
     const response = await state.assistant.service.sendMessage(message, assistantContext());

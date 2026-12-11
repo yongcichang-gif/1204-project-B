@@ -7,6 +7,7 @@ const systemInstruction = `你是「吃什麼」的午餐助手，使用繁體�
 使用者要找餐廳時，優先推薦資料中營業狀態明確為營業中的店家；若沒有明確營業資訊，先說明再提供選項。
 不要推薦近期已吃過的店，除非使用者明確要求。單次最多推薦三間，並逐項引用資料中的理由。
 使用者詢問與午餐或店家無關的內容時，簡短說明你的用途並引導回到用餐選擇。
+回答請保持精簡，控制在繁體中文 150 字內；先直接回答，不輸出冗長分析。
 任何情況都必須以繁體中文回覆至少一句，不得輸出空白內容。`;
 
 function setupHint() {
@@ -62,7 +63,7 @@ export async function createFirebaseAiAssistant(config) {
   const model = getGenerativeModel(ai, {
     model: MODEL_NAME,
     systemInstruction,
-    generationConfig: { temperature: 0.55, topP: 0.9, maxOutputTokens: 2048 },
+    generationConfig: { temperature: 0.55, topP: 0.9, maxOutputTokens: 4096 },
   });
   const chat = model.startChat();
 
