@@ -14,7 +14,12 @@ function setupHint() {
 }
 
 export function readAssistantAnswer(response) {
-  const answer = response.text().trim();
+  const answer = response.text().trim()
+    || (response.candidates || [])
+      .flatMap((candidate) => candidate.content?.parts || [])
+      .map((part) => typeof part.text === "string" ? part.text : "")
+      .join("")
+      .trim();
   if (answer) return answer;
 
   const finishReason = response.candidates?.[0]?.finishReason;
@@ -22,7 +27,12 @@ export function readAssistantAnswer(response) {
     || finishReason === "SAFETY"
     || finishReason === "RECITATION";
   const error = new Error("Firebase AI Logic returned an empty response");
-  error.code = blocked ? "ai/blocked-response" : "ai/empty-response";
+  error.code = blocked
+    ? "ai/blocked-response"
+    : finishReason === "MAX_TOKENS"
+      ? "ai/max-tokens"
+      : "ai/empty-response";
+  error.finishReason = finishReason;
   throw error;
 }
 
@@ -52,7 +62,7 @@ export async function createFirebaseAiAssistant(config) {
   const model = getGenerativeModel(ai, {
     model: MODEL_NAME,
     systemInstruction,
-    generationConfig: { temperature: 0.55, topP: 0.9, maxOutputTokens: 700 },
+    generationConfig: { temperature: 0.55, topP: 0.9, maxOutputTokens: 2048 },
   });
   const chat = model.startChat();
 
